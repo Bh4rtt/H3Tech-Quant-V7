@@ -1,0 +1,15 @@
+# Testes
+pytest>=7.4.0
+pytest-cov>=4.1.0
+pytest-mock>=3.11.1
+pytest-asyncio>=0.21.0
+
+# Linting e Formatação
+black>=23.7.0
+flake8>=6.0.0
+mypy>=1.4.0
+isort>=5.12.0
+
+# Documentação
+mkdocs>=1.5.0
+mkdocs-material>=9.1.0

@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  h3tech:
+    build: .
+    container_name: h3tech_v7
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./logs:/app/logs
+      - ./data:/app/data
+      - ./config:/app/config:ro
+    ports:
+      - "9090:9090"  # Métricas Prometheus
+    networks:
+      - h3tech_net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  h3tech_net:
+    driver: bridge
