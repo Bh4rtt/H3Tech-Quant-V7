@@ -1,0 +1,26 @@
+{
+  "trading": {
+    "symbol": "EURUSD",
+    "initial_capital": 10000.0,
+    "strategy_allocations": {
+      "Sniper_Alpha": 0.5,
+      "Cannon_Beta": 0.5
+    }
+  },
+  "risk": {
+    "max_daily_loss_pct": 0.02,
+    "max_drawdown_pct": 0.05,
+    "risk_per_trade_pct": 0.01
+  },
+  "brain": {
+    "rsi_period": 14,
+    "lookback_period": 100
+  },
+  "system": {
+    "loop_interval": 1.0,
+    "hot_reload": {
+      "enabled": true,
+      "interval": 5.0
+    }
+  }
+}
