@@ -1,180 +1,90 @@
 """
-Event Bus implementation using Publish/Subscribe pattern.
-
-This module provides a thread-safe Singleton event bus for decoupled communication
-between system components (e.g., Strategy, Risk Manager, Execution Engine).
+Event Bus - The Central Nervous System of H3Tech V7.
 """
 
 import threading
-from collections import defaultdict
-from typing import Any, Callable, Dict, List, Optional, Set
+import logging
+from typing import Dict, List, Callable, Any
 from enum import Enum
 
+# --- DEFINIÇÃO DE TIPOS (Isso corrige o erro de importação) ---
+class EventType(Enum):
+    MARKET_REGIME_CHANGED = "MARKET_REGIME_CHANGED"
+    ORDER_EXECUTED = "ORDER_EXECUTED"
+    RISK_ALERT = "RISK_ALERT"
+    KILL_SWITCH_TRIGGERED = "KILL_SWITCH_TRIGGERED"
+    SYSTEM_STATUS = "SYSTEM_STATUS"
 
-class EventType(str, Enum):
-    """Standard system event types."""
-    RISK_LIMIT_REACHED = 'RISK_LIMIT_REACHED'
-    ORDER_EXECUTED = 'ORDER_EXECUTED'
-    POSITION_UPDATE = 'POSITION_UPDATE'
-    MARKET_DATA_UPDATE = 'MARKET_DATA_UPDATE'
-    SYSTEM_ERROR = 'SYSTEM_ERROR'
-    KILL_SWITCH_TRIGGERED = 'KILL_SWITCH_TRIGGERED'
-    STRATEGY_SIGNAL = 'STRATEGY_SIGNAL'
+class Event:
+    """Classe de Evento padrão para transporte de dados."""
+    def __init__(self, event_type: Any, data: Dict[str, Any] = None):
+        # Aceita tanto Enum quanto string para flexibilidade
+        self.type = event_type if isinstance(event_type, str) else event_type.value
+        self.data = data or {}
+        
+    def __str__(self):
+        return f"Event({self.type}, {self.data})"
 
-
-EventCallback = Callable[[Any], None]
-"""Type alias for event callback functions."""
-
-
+# --- O BARRAMENTO ---
 class EventBus:
-    """
-    Thread-safe Singleton Pub/Sub event bus.
-    
-    Components can subscribe to specific event types and receive notifications
-    when events are published. Exceptions in listeners are caught and logged
-    to prevent system failure.
-    
-    Example:
-        >>> bus = EventBus.instance()
-        >>> bus.subscribe(EventType.RISK_LIMIT_REACHED, risk_handler)
-        >>> bus.publish(EventType.RISK_LIMIT_REACHED, {'symbol': 'BTCUSD'})
-    """
-    
-    _instance: Optional['EventBus'] = None
+    _instance = None
     _lock = threading.Lock()
-    
-    def __new__(cls) -> 'EventBus':
-        """Singleton pattern implementation with thread safety."""
+
+    def __new__(cls):
         with cls._lock:
             if cls._instance is None:
                 cls._instance = super().__new__(cls)
                 cls._instance._initialize()
             return cls._instance
-    
-    def _initialize(self) -> None:
-        """Initialize the event bus internal structures."""
-        self._subscriptions: Dict[str, List[EventCallback]] = defaultdict(list)
-        self._subscription_lock = threading.RLock()
-        self._logger = self._get_logger()
-    
-    @staticmethod
-    def _get_logger() -> Any:
-        """Get logger instance. In production, replace with actual logging setup."""
-        import logging
-        return logging.getLogger(__name__)
-    
+
+    def _initialize(self):
+        self._subscribers: Dict[str, List[Callable]] = {}
+        self._lock = threading.RLock()
+        self._logger = logging.getLogger("H3Tech.Bus")
+
     @classmethod
-    def instance(cls) -> 'EventBus':
-        """Get the singleton instance of the EventBus."""
+    def instance(cls):
         if cls._instance is None:
             cls._instance = EventBus()
         return cls._instance
-    
-    def subscribe(self, event_type: str, callback: EventCallback) -> None:
+
+    def subscribe(self, event_type: Any, callback: Callable):
+        """Inscreve uma função para ouvir um tipo de evento."""
+        # Normaliza para string
+        e_type = event_type.value if isinstance(event_type, Enum) else str(event_type)
+        
+        with self._lock:
+            if e_type not in self._subscribers:
+                self._subscribers[e_type] = []
+            self._subscribers[e_type].append(callback)
+            # self._logger.debug(f"Novo subscriber para {e_type}")
+
+    def publish(self, event_obj_or_type: Any, data: Dict = None):
         """
-        Subscribe a callback function to an event type.
-        
-        Args:
-            event_type: The type of event to subscribe to
-            callback: Function to call when event is published
-        
-        Raises:
-            TypeError: If callback is not callable
+        Publica um evento para todos os ouvintes.
+        Aceita (Event) OU (str, dict).
         """
-        if not callable(callback):
-            raise TypeError(f"Callback must be callable, got {type(callback)}")
-        
-        with self._subscription_lock:
-            if callback not in self._subscriptions[event_type]:
-                self._subscriptions[event_type].append(callback)
-                self._logger.debug(f"Subscribed to {event_type}")
-    
-    def unsubscribe(self, event_type: str, callback: EventCallback) -> bool:
-        """
-        Unsubscribe a callback from an event type.
-        
-        Args:
-            event_type: The event type to unsubscribe from
-            callback: The callback function to remove
-        
-        Returns:
-            True if callback was removed, False if not found
-        """
-        with self._subscription_lock:
-            if callback in self._subscriptions[event_type]:
-                self._subscriptions[event_type].remove(callback)
-                self._logger.debug(f"Unsubscribed from {event_type}")
-                return True
-        return False
-    
-    def publish(self, event_type: str, data: Any = None) -> None:
-        """
-        Publish an event to all subscribed listeners.
-        
-        If a listener raises an exception, it is caught and logged,
-        but does not interrupt other listeners.
-        
-        Args:
-            event_type: The type of event being published
-            data: Optional data to pass to listeners
-        """
-        # Get a copy of callbacks to avoid modification during iteration
-        with self._subscription_lock:
-            callbacks = self._subscriptions[event_type][:]
-        
-        if not callbacks:
-            self._logger.debug(f"No subscribers for event: {event_type}")
-            return
-        
-        self._logger.debug(f"Publishing {event_type} to {len(callbacks)} subscribers")
-        
-        for callback in callbacks:
-            try:
-                callback(data)
-            except Exception as e:
-                self._logger.error(
-                    f"Error in event listener for {event_type}: {str(e)}",
-                    exc_info=True
-                )
-    
-    def has_subscribers(self, event_type: str) -> bool:
-        """
-        Check if an event type has any subscribers.
-        
-        Args:
-            event_type: The event type to check
-        
-        Returns:
-            True if there are subscribers, False otherwise
-        """
-        with self._subscription_lock:
-            return len(self._subscriptions[event_type]) > 0
-    
+        # Normalização de entrada
+        if isinstance(event_obj_or_type, Event):
+            e_type = event_obj_or_type.type
+            e_data = event_obj_or_type.data
+        else:
+            e_type = event_obj_or_type
+            e_data = data or {}
+            # Se for Enum, pega o value
+            if isinstance(e_type, Enum):
+                e_type = e_type.value
+
+        with self._lock:
+            if e_type in self._subscribers:
+                for callback in self._subscribers[e_type]:
+                    try:
+                        # O Callback pode esperar (Event) ou (dict)
+                        # Vamos mandar o dicionário 'data' que é mais comum
+                        # Se precisar do objeto Event, ajustamos aqui
+                        callback(e_data) 
+                    except Exception as e:
+                        self._logger.error(f"Erro no callback do evento {e_type}: {e}")
+
     def get_subscriber_count(self, event_type: str) -> int:
-        """
-        Get the number of subscribers for an event type.
-        
-        Args:
-            event_type: The event type to check
-        
-        Returns:
-            Number of subscribers
-        """
-        with self._subscription_lock:
-            return len(self._subscriptions[event_type])
-    
-    def clear_subscriptions(self, event_type: Optional[str] = None) -> None:
-        """
-        Clear subscriptions for a specific event type or all events.
-        
-        Args:
-            event_type: If provided, clear only this event type.
-                       If None, clear all subscriptions.
-        """
-        with self._subscription_lock:
-            if event_type is None:
-                self._subscriptions.clear()
-                self._logger.debug("Cleared all subscriptions")
-            elif event_type in self._subscriptions:
-                del self._subscriptions[event_type]
-                self._logger.debug(f"Cleared subscriptions for {event_type}")
+        return len(self._subscribers.get(event_type, []))

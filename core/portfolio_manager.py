@@ -56,7 +56,7 @@ class PortfolioManager:
     def _get_event_bus() -> Any:
         """Get event bus for publishing allocation events."""
         # Import locally to avoid circular dependencies
-        from h3tech_v7.core.event_bus import EventBus
+        from core.event_bus import EventBus
         return EventBus.instance()
     
     @classmethod
