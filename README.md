@@ -207,10 +207,10 @@ docker-compose logs -f h3tech
 
 ## 👥 Contribuição
 
-Este é um projeto proprietário. Contato: [seu@email.com]
+Este é um projeto proprietário. Contato: [hendrylrodrigues@gmail.com]
 
 ---
 
 ## 📄 Licença
 
-Proprietary - Todos os direitos reservados © 2025
+H3TECH - Todos os direitos reservados © 2025
